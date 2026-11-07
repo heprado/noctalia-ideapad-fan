@@ -1,11 +1,11 @@
 id           = "heprado/ideapad-fan"
 name         = "IdeaPad Fan Mode"
-version      = "2.1.0"
+version      = "2.2.0"
 plugin_api   = 24
 author       = "heprado"
 license      = "MIT"
 icon         = "car-fan"
-description  = "Bar widget with quiet / normal / game presets for Lenovo IdeaPads: the firmware fan mode (ideapad_acpi) together with the power profile (power-profiles-daemon)."
+description  = "Bar widget with quiet / normal / auto / game presets for Lenovo IdeaPads: the firmware fan mode (ideapad_acpi) together with the power profile (power-profiles-daemon); auto follows the CPU temperature."
 tags         = ["bar", "hardware", "system", "lenovo", "fan", "power"]
 dependencies = []
 

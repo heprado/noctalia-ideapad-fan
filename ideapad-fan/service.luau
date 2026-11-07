@@ -5,9 +5,11 @@
 -- Widgets ask for a preset through the COMMAND state key; the service writes
 -- fan_mode, sets the power profile, remembers the preset in the plugin data
 -- dir and publishes SNAPSHOT. On start it reapplies the saved preset, since
--- the firmware resets the fan mode on boot.
+-- the firmware resets the fan mode on boot. Under the auto preset it also
+-- moves the fan between levels as the CPU temperature changes.
 
 local presets = require("./lib/presets.luau")
+local auto = require("./lib/auto.luau")
 
 local SNAPSHOT = "fan.snapshot"
 local COMMAND = "fan.command"
@@ -27,6 +29,9 @@ local snapshot = {
   profile = nil, -- current power-profiles-daemon profile, nil if unknown
   temp = nil, -- CPU package temperature, °C
 }
+
+-- Auto preset state (lib/auto.luau), nil under the other presets.
+local autoState = nil
 
 -- The ACPI instance name (e.g. "VPC2004:00") is discovered, not hardcoded.
 local function findAttr()
@@ -119,6 +124,7 @@ local function publish()
     managesProfile = manageProfile(),
     fullSpeed = manageFullSpeed(),
     temp = snapshot.temp,
+    autoLevel = autoState and auto.levels[autoState.level].key or nil,
   })
 end
 
@@ -156,42 +162,60 @@ local function readProfile()
   end
 end
 
+-- Sets the fan for a preset or an auto level (both have fan and fullSpeed).
+-- Any fan_mode write puts the EC (15IMH05) into ~2 minutes of dipping the
+-- fans every ~11 s, even with SetFanCooling on, so full speed leaves
+-- fan_mode alone. Returns false if fan_mode couldn't be written.
+local function setFan(f)
+  local fullSpeed = manageFullSpeed() and f.fullSpeed == true
+  if not fullSpeed then
+    local ok, err = noctalia.writeFile(attrPath, tostring(f.fan))
+    if not ok then
+      noctalia.log("fan_mode write failed: " .. tostring(err))
+      noctalia.notifyError(noctalia.tr("title"), noctalia.tr("error.write_failed", { path = attrPath }))
+      return false
+    end
+  end
+  if manageFullSpeed() then
+    setFullSpeed(fullSpeed)
+  end
+  return true
+end
+
+local function topAutoLevel()
+  return auto.topLevel(manageFullSpeed())
+end
+
+local function setProfile(profile)
+  if not manageProfile() then
+    return
+  end
+  snapshot.profile = profile -- optimistic; confirmed by the next read
+  profileGen += 1
+  noctalia.runAsync({ "powerprofilesctl", "set", profile }, function(res)
+    if res.exitCode ~= 0 then
+      noctalia.log("powerprofilesctl set failed: " .. (res.stderr or ""))
+      noctalia.notifyError(noctalia.tr("title"), noctalia.tr("error.profile_failed", { profile = profile }))
+    end
+    readProfile()
+  end)
+end
+
 local function applyPreset(key, quiet)
   local p = presets.find(key)
   if not attrPath or not p then
     return
   end
 
-  -- Any fan_mode write puts the EC (15IMH05) into ~2 minutes of dipping the
-  -- fans every ~11 s, even with SetFanCooling on, so a full-speed preset
-  -- leaves fan_mode alone.
-  local fullSpeed = manageFullSpeed() and p.fullSpeed == true
-  if not fullSpeed then
-    local ok, err = noctalia.writeFile(attrPath, tostring(p.fan))
-    if not ok then
-      noctalia.log("fan_mode write failed: " .. tostring(err))
-      noctalia.notifyError(noctalia.tr("title"), noctalia.tr("error.write_failed", { path = attrPath }))
-      return
-    end
+  local state = p.auto and auto.start(snapshot.temp, topAutoLevel()) or nil
+  local settings = state and auto.levels[state.level] or p
+  if not setFan(settings) then
+    return
   end
+  autoState = state
   snapshot.preset = key
   savePreset(key)
-
-  if manageFullSpeed() then
-    setFullSpeed(fullSpeed)
-  end
-
-  if manageProfile() then
-    snapshot.profile = p.profile -- optimistic; confirmed by the next read
-    profileGen += 1
-    noctalia.runAsync({ "powerprofilesctl", "set", p.profile }, function(res)
-      if res.exitCode ~= 0 then
-        noctalia.log("powerprofilesctl set failed: " .. (res.stderr or ""))
-        noctalia.notifyError(noctalia.tr("title"), noctalia.tr("error.profile_failed", { profile = p.profile }))
-      end
-      readProfile()
-    end)
-  end
+  setProfile(settings.profile)
 
   publish()
   if not quiet then
@@ -206,8 +230,29 @@ noctalia.state.watch(COMMAND, function(cmd)
   applyPreset(cmd.preset)
 end)
 
+-- One auto step per poll. A failed write keeps the old level, so the next
+-- poll tries again.
+local function stepAuto()
+  if not autoState or not snapshot.temp then
+    return
+  end
+  local before = autoState.level
+  local after = auto.step(autoState, snapshot.temp, noctalia.nowMs(), topAutoLevel())
+  if after == before then
+    return
+  end
+  if not setFan(auto.levels[after]) then
+    autoState.level = before
+    return
+  end
+  if auto.levels[after].profile ~= auto.levels[before].profile then
+    setProfile(auto.levels[after].profile)
+  end
+end
+
 function update()
   readTemp()
+  stepAuto()
   readProfile()
   publish()
 end

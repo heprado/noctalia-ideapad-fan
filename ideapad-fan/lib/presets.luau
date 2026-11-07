@@ -17,17 +17,21 @@
 -- the fan keeps switching on and off. Where the NixOS module's full-speed
 -- unit is installed, the game preset starts it (both fans pinned at full
 -- speed) instead of writing fan_mode, and the others stop it.
+--
+-- auto: no fixed fan or profile; the service picks both from the CPU
+-- temperature (lib/auto.luau).
 
 local M = {}
 
 M.list = {
   { key = "quiet", fan = 0, profile = "power-saver", glyph = "leaf" },
   { key = "normal", fan = 1, profile = "balanced", glyph = "car-fan" },
+  { key = "auto", glyph = "temperature", auto = true },
   { key = "game", fan = 4, profile = "performance", glyph = "device-gamepad-2", fullSpeed = true },
 }
 
--- Click order: normal -> game -> quiet -> normal.
-M.cycle = { "normal", "game", "quiet" }
+-- Click order: normal -> auto -> game -> quiet -> normal.
+M.cycle = { "normal", "auto", "game", "quiet" }
 
 function M.find(key)
   for _, p in ipairs(M.list) do

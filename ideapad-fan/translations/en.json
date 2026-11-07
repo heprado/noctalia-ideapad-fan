@@ -3,6 +3,7 @@
   "preset": {
     "quiet": "Quiet",
     "normal": "Normal",
+    "auto": "Auto",
     "game": "Game",
     "custom": "Custom",
     "unknown": "Firmware"
@@ -11,7 +12,8 @@
     "0": "Quiet",
     "1": "Standard",
     "4": "Max cooling",
-    "full": "Full speed"
+    "full": "Full speed",
+    "auto": "{fan}, by temperature"
   },
   "profile": {
     "power-saver": "Power saver",

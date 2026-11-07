@@ -1,19 +1,35 @@
 --!nonstrict
 -- IdeaPad Fan Mode -- [[widget]] entry (bar).
 --
--- Shows the current preset; click steps to the next one (normal -> game ->
--- quiet), right click steps back. The changes happen in service.luau.
+-- Shows the current preset; click steps to the next one (normal -> auto ->
+-- game -> quiet), right click steps back. The changes happen in service.luau.
 
 local presets = require("./lib/presets.luau")
+local auto = require("./lib/auto.luau")
 
 local SNAPSHOT = "fan.snapshot"
 local COMMAND = "fan.command"
 
 local snap = noctalia.state.get(SNAPSHOT) or { available = false }
 
+-- The fan and profile a preset stands for: under auto, the level the service
+-- is on (nil until it reports one).
+local function settingsFor(p)
+  if not (p and p.auto) then
+    return p
+  end
+  for _, level in ipairs(auto.levels) do
+    if level.key == snap.autoLevel then
+      return level
+    end
+  end
+  return nil
+end
+
 -- A preset whose power profile was changed from elsewhere is "custom".
 local function isCustom(p)
-  return p ~= nil and snap.managesProfile and snap.profile ~= nil and snap.profile ~= p.profile
+  local s = settingsFor(p)
+  return s ~= nil and snap.managesProfile and snap.profile ~= nil and snap.profile ~= s.profile
 end
 
 local function presetLabel(p)
@@ -57,9 +73,13 @@ local function render()
   local rows = {
     { key = noctalia.tr("tooltip.preset"), value = presetLabel(p) },
   }
-  if p then
-    local fan = (p.fullSpeed and snap.fullSpeed) and "full" or tostring(p.fan)
-    table.insert(rows, { key = noctalia.tr("tooltip.fan"), value = noctalia.tr("fan." .. fan) })
+  local f = settingsFor(p)
+  if f then
+    local fan = noctalia.tr("fan." .. ((f.fullSpeed and snap.fullSpeed) and "full" or tostring(f.fan)))
+    if p.auto then
+      fan = noctalia.tr("fan.auto", { fan = fan })
+    end
+    table.insert(rows, { key = noctalia.tr("tooltip.fan"), value = fan })
   end
   if snap.managesProfile and snap.profile then
     table.insert(rows, { key = noctalia.tr("tooltip.profile"), value = noctalia.tr("profile." .. snap.profile) })

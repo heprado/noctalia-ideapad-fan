@@ -1,6 +1,6 @@
 # noctalia-ideapad-fan
 
-A [Noctalia](https://github.com/noctalia-dev/noctalia) bar widget with **quiet / normal / game presets** for Lenovo
+A [Noctalia](https://github.com/noctalia-dev/noctalia) bar widget with **quiet / normal / auto / game presets** for Lenovo
 IdeaPads. Each preset sets the **firmware fan mode** (the `ideapad_acpi` driver's `fan_mode`, the same setting Lenovo
 Vantage changes on Windows) together with the **power profile** (power-profiles-daemon, which drives the firmware
 `platform_profile` and the CPU's energy preference). The fan and how much heat CPU/GPU may make change together.
@@ -9,9 +9,10 @@ Vantage changes on Windows) together with the **power profile** (power-profiles-
 | ------ | ------------------ | ------------- |
 | Quiet  | Quiet (0)          | power-saver   |
 | Normal | Standard (1)       | balanced      |
+| Auto   | By CPU temperature | by temperature |
 | Game   | Max cooling (4)    | performance   |
 
-- **Click** steps to the next preset (normal → game → quiet), **right click** steps back.
+- **Click** steps to the next preset (normal → auto → game → quiet), **right click** steps back.
 - The tooltip shows the preset, fan mode, power profile and CPU package temperature.
 - If the power profile is changed elsewhere (Noctalia's power profile widget, `powerprofilesctl`), the widget shows
   **Custom**.
@@ -22,6 +23,24 @@ Vantage changes on Windows) together with the **power profile** (power-profiles-
 Reading `fan_mode` back isn't reliable on every model (an IdeaPad Gaming 3 15IMH05 reports codes like `133` and `3`),
 so the widget shows the last preset it applied rather than parsing the attribute. `fan_mode` 2 ("dust cleaning", a
 short full-speed cycle) and 3 (rejected by the driver) aren't used.
+
+## Auto preset
+
+The firmware's standard mode barely speeds the fan up under load. Auto picks the fan and the power profile itself from
+the CPU package temperature, read every 5 s. The profile follows the load: power saver while idle, performance once the
+fan is at max.
+
+| Fan                                | Power profile | Steps up at | Steps back down under |
+| ---------------------------------- | ------------- | ----------- | --------------------- |
+| Quiet (0)                          | power-saver   |             |                       |
+| Standard (1)                       | balanced      | 65 °C       | 55 °C                 |
+| Max cooling (4)                    | performance   | 75 °C       | 67 °C                 |
+| Full speed (with the unit below)   | performance   | 85 °C       | 76 °C                 |
+
+Stepping up goes by the median of the last three readings, so a one-off spike doesn't count but a temperature that
+keeps crossing the threshold does; stepping down takes a minute under it. Since every `fan_mode` write sets off the dips described below, these keep the writes rare. Without
+the full-speed unit, max cooling is the top level. The tooltip shows the level auto is on. The thresholds live in
+`lib/auto.luau`.
 
 ## Full speed fans (game preset)
 
@@ -47,6 +66,7 @@ ideapad-fan/
   service.luau        the only writer: applies, saves and restores the preset, polls profile and CPU temperature
   widget.luau         the bar widget; asks the service for a preset through noctalia.state
   lib/presets.luau    the preset table and click cycle
+  lib/auto.luau       the auto preset's temperature levels
   translations/       en, pt-BR
 nix/
   nixos-module.nix    udev rule + group so fan_mode is writable without root; optional full-speed unit

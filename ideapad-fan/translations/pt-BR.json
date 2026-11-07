@@ -3,6 +3,7 @@
   "preset": {
     "quiet": "Silêncio",
     "normal": "Normal",
+    "auto": "Auto",
     "game": "Jogo",
     "custom": "Personalizado",
     "unknown": "Firmware"
@@ -11,7 +12,8 @@
     "0": "Silenciosa",
     "1": "Padrão",
     "4": "Máxima",
-    "full": "Velocidade total"
+    "full": "Velocidade total",
+    "auto": "{fan}, pela temperatura"
   },
   "profile": {
     "power-saver": "Economia",
