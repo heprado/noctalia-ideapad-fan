@@ -60,10 +60,7 @@ local function render()
 
   local children = { ui.glyph({ name = glyph, color = color }) }
   if snap.available and noctalia.getConfig("show_label") ~= false and not barWidget.isVertical() then
-    -- Icons are centered on their ink; the default label baseline centers the
-    -- cap band, so a word with descenders ("Jogo") sits low beside the glyph.
-    -- Center the label's ink too, keeping glyph and text level on every preset.
-    table.insert(children, ui.label({ text = presetLabel(p), color = color, baseline = "inkCentered" }))
+    table.insert(children, ui.label({ text = presetLabel(p), color = color }))
   end
 
   local container = barWidget.isVertical() and ui.column or ui.row
